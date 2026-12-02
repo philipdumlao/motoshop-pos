@@ -29,7 +29,7 @@ async function load(uid){
 function applyRole(){document.body.classList.toggle('solo',role!=='owner');document.querySelectorAll('nav button').forEach(b=>b.hidden=b.dataset.t!=='pos'&&role!=='owner')}
 function showTab(t){document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));['pos','inv','rep','usr'].forEach(i=>$(i).hidden=i!==t);render()}
 function resetUI(){db.items=[];db.sales=[];role=null;cart={parts:[],labor:[]};['le','lpw','q','ld','la','lm','lp','cash','ue','up','fc','fn','fcost','fprice','fs','iq','pwc','pwn','pwn2','lpw2','sn','dlc','tagree','lfn','lmn','lln','lsx','sfn','smn','sln','ssx'].forEach(i=>$(i).value='');$('fprev').innerHTML='';$('tagree').checked=false;try{sessionStorage.removeItem('moto-cache');sessionStorage.removeItem('moto-low')}catch(e){}lowSeen={};$('lsm').hidden=true;lowOnly=false}
-function showLogin(msg){stopIdle();stopBeat();$('bm').hidden=true;$('tm').hidden=true;$('setup').hidden=true;setMode(false);closePw();closeDel();resetUI();$('lload').hidden=true;$('pwb').hidden=true;$('lerr').textContent=msg||'';$('login').hidden=false;$('lout').hidden=true;$('mb').hidden=true;closeMenu();applyRole();showTab('pos')}
+function showLogin(msg){stopIdle();closeDoc(false);$('vm').hidden=true;clearInterval(vmT);stopBeat();$('bm').hidden=true;$('tm').hidden=true;$('setup').hidden=true;setMode(false);closePw();closeDel();resetUI();$('lload').hidden=true;$('pwb').hidden=true;$('lerr').textContent=msg||'';$('login').hidden=false;$('lout').hidden=true;$('mb').hidden=true;closeMenu();applyRole();showTab('pos')}
 let curUid;
 function enter(){$('login').hidden=true;$('lout').hidden=false;$('pwb').hidden=false;$('mb').hidden=false;applyRole();startIdle();startBeat();showTab('pos')}
 async function boot(){
@@ -88,10 +88,10 @@ function emailTaken(){const e=$('le').value;setMode(false);$('lpw').value='';$('
 async function doSignUp(email,pw,nm){const err=t=>{$('lload').hidden=true;$('lerr').textContent=t};
  $('lgo').disabled=true;$('lload').hidden=false;$('lload').textContent='Creating your account…';
  const{data,error}=await sb.auth.signUp({email,password:pw,options:{emailRedirectTo:location.origin+location.pathname,data:{accepted_terms:TERMS_VERSION,accepted_at:new Date().toISOString(),...nm}}});$('lgo').disabled=false;
- if(error){err(/database error|agree to the terms/i.test(error.message)?'Could not create your account. Press Ctrl+F5 to load the latest version of the app, then try again.':error.message);return}
+ if(error){err(/rate limit/i.test(error.message)?'Too many verification emails have been sent. Please wait about an hour, then try again.':/database error|agree to the terms/i.test(error.message)?'Could not create your account. Press Ctrl+F5 to load the latest version of the app, then try again.':error.message);return}
  if(data&&data.user&&Array.isArray(data.user.identities)&&data.user.identities.length===0){emailTaken();return} // safety net: the server says this email already exists
  if(data.session){$('lpw').value=$('lpw2').value='';boot();return}
- setMode(false);$('lpw').value='';$('lload').hidden=false;$('lload').textContent='Almost done! Open the confirmation link we emailed you, then sign in here.'}
+ setMode(false);$('lpw').value='';$('lload').hidden=true;showVerify(email)}
 // existing users (and staff added by an owner) must accept the current Terms once before using the app
 function showTerms(){stopIdle();$('setup').hidden=true;$('lload').hidden=false;$('lload').textContent='Please accept the Terms of Use and Privacy Policy to continue.';
  askTerms(async()=>{const r=await sb.auth.updateUser({data:{accepted_terms:TERMS_VERSION,accepted_at:new Date().toISOString()}});
@@ -215,6 +215,26 @@ function updChange(){const raw=$('cash').value.trim(),c=parseFloat(raw);let t;tr
 function cashError(msg){toast(msg);const i=$('cash');i.classList.add('bad-input');i.setAttribute('aria-invalid','true');i.focus()}
 $('cash').oninput=updChange;
 $('cx').onclick=()=>{let t;try{t=calc(cartView())}catch(e){return}if(!(t.total>0)){toast('Add an item or labor first');return}$('cash').value=t.total.toFixed(2);updChange()};
+/* ---------- "check your email" pop-up after sign-up ---------- */
+let vmT,vmEmail='';
+function resendTimer(sec){clearInterval(vmT);const b=$('vrs');let n=sec;b.disabled=true;b.textContent='Resend in '+n+'s';
+ vmT=setInterval(()=>{n--;if(n<=0){clearInterval(vmT);b.disabled=false;b.textContent='Resend email'}else b.textContent='Resend in '+n+'s'},1000)}
+function showVerify(email){vmEmail=email;$('vme').textContent=email;$('vmr').className='mu';$('vmr').textContent='';$('vm').hidden=false;resendTimer(60);$('vok').focus()}
+$('vok').onclick=()=>{$('vm').hidden=true;clearInterval(vmT);$('lerr').textContent='';$('lpw').focus()};
+$('vrs').onclick=async()=>{$('vrs').disabled=true;$('vmr').className='mu';$('vmr').textContent='Sending…';
+ const r=await sb.auth.resend({type:'signup',email:vmEmail,options:{emailRedirectTo:location.origin+location.pathname}});
+ if(r.error){$('vmr').className='bad';$('vmr').textContent=/rate limit|too many|seconds/i.test(r.error.message)?'We can’t send more emails right now. Please wait a while, then try again.':r.error.message;resendTimer(60);return}
+ $('vmr').className='ok';$('vmr').textContent='Sent again. Check your inbox and Spam folder.';resendTimer(60)};
+/* ---------- document viewer: Terms and Privacy Policy open inside the app with a Back button ---------- */
+let dmOpen=false;
+function openDoc(url,title){$('dtitle').textContent=title||'';$('dframe').src=url;$('dm').hidden=false;dmOpen=true;
+ try{history.pushState({dm:1},'')}catch(e){}$('dback').focus()}
+function closeDoc(fromPop){if(!dmOpen)return;dmOpen=false;$('dm').hidden=true;$('dframe').src='about:blank';
+ if(!fromPop){try{if(history.state&&history.state.dm)history.back()}catch(e){}}}
+$('dback').onclick=()=>closeDoc(false);
+addEventListener('popstate',()=>closeDoc(true)); // the phone's own Back button also closes the viewer
+addEventListener('keydown',e=>{if(e.key==='Escape')closeDoc(false)});
+addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[data-doc]');if(a){e.preventDefault();openDoc(a.getAttribute('href'),a.textContent.trim())}});
 const idleEv=['click','keydown','touchstart'];
 function idleReset(){clearTimeout(idleT);idleT=setTimeout(()=>signOut('Signed out after '+IDLE_MIN+' minutes of inactivity.'),IDLE_MIN*60000)}
 function startIdle(){stopIdle();idleEv.forEach(e=>addEventListener(e,idleReset,{passive:true}));idleReset()}

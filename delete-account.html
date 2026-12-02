@@ -12,7 +12,16 @@ h1{margin:0 0 4px;font-size:26px}h2{margin:26px 0 6px;font-size:18px}
 .mu{color:var(--mu);font-size:14px}a{color:var(--ac)}
 mark{background:#fde68a;color:#1d1d1b;padding:0 3px;border-radius:3px}
 li{margin:4px 0}
-</style></head><body><main><article>
+.backbar{position:sticky;top:0;z-index:5;background:#111;padding:10px 14px;border-bottom:6px solid #FFC400}
+.backbar a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:2px solid #FFC400;border-radius:4px;color:#FFC400;font:800 16px/1 "Arial Narrow",Arial,sans-serif;letter-spacing:1px;text-transform:uppercase;text-decoration:none}
+.backbar a:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.docnav{margin-top:28px;padding-top:14px;border-top:1px solid #8884;font-size:15px}
+html.embedded .backbar{display:none}
+</style>
+<script>try{if(window.self!==window.top)document.documentElement.classList.add("embedded")}catch(e){document.documentElement.classList.add("embedded")}</script>
+</head><body>
+<nav class="backbar" aria-label="Back"><a href="./">&larr; Back to Motoshop POS</a></nav>
+<main><article>
 <h1>Delete your Motoshop POS account</h1>
 <p class="mu">Motoshop POS &middot; Last updated: November 2026</p>
 
@@ -36,4 +45,5 @@ li{margin:4px 0}
 
 <h2>What may remain</h2>
 <p>Aggregated or de-identified data derived from your information, and information previously disclosed or licensed to third parties, are not deleted. Copies in system backups, if any, are removed as the backups are rotated out. Ad providers keep their own records under their own policies. See our <a href="privacy.html">Privacy Policy</a> for details.</p>
+<p class="docnav"><a href="privacy.html">Privacy Policy</a> &middot; <a href="terms.html">Terms of Use</a> &middot; <a href="./">Back to the app</a></p>
 </article></main></body></html>
