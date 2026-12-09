@@ -297,9 +297,10 @@ function calc(c){let rev=0,cost=0,lab=0,cut=0;
  return{rev,cost,lab,cut,mech:lab-cut,total:rev+lab,pp:rev-cost,profit:rev-cost+cut}}
 function cartView(){return{parts:cart.parts.map(p=>{const i=db.items.find(x=>x.id===p.id);return{...p,name:i.name,price:i.price,cost:i.cost}}),labor:cart.labor}}
 function renderPos(){const v=$('q').value.trim().toLowerCase();
- const m=(v?db.items.filter(i=>i.name.toLowerCase().includes(v)||i.code.toLowerCase().includes(v)):db.items).slice(0,8);
- $('res').innerHTML=m.length?m.map(i=>`<div><div><b>${esc(i.name)}</b><div class="mu">${esc(i.code)} · stock ${i.stock}</div></div><div class="r"><b>${peso(i.price)}</b><br><button class="g" data-a="${i.id}" ${i.stock<1?'disabled':''}>Add</button></div></div>`).join(''):`<p class="mu">${db.items.length?'No match.':'No items yet. Add some in Inventory.'}</p>`;
- $('res').querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>addPart(b.dataset.a));
+ // the item list stays hidden until the cashier searches: scanning or typing is how parts are added
+ const m=v?db.items.filter(i=>i.name.toLowerCase().includes(v)||i.code.toLowerCase().includes(v)).slice(0,8):[];
+ $('res').innerHTML=m.length?m.map(i=>`<div><div><b>${esc(i.name)}</b><div class="mu">${esc(i.code)} · stock ${i.stock}</div></div><div class="r"><b>${peso(i.price)}</b><br><button class="g" data-a="${i.id}" ${i.stock<1?'disabled':''}>Add</button></div></div>`).join(''):v?'<p class="mu">No match. Check the spelling or scan the barcode.</p>':db.items.length?'':'<p class="mu">No items yet. Add some in the Items tab.</p>';
+ $('res').querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{$('q').value='';addPart(b.dataset.a)}); // adding clears the search, ready for the next item
  const c=cartView(),t=calc(c);
  $('cart').innerHTML=(c.parts.length||c.labor.length)?'<div class="list">'+c.parts.map((p,i)=>`<div><div><b>${esc(p.name)}</b><div class="qty"><button data-m="${i}">−</button>${p.qty}<button data-p="${i}">+</button><span class="mu">× ${peso(p.price)}</span></div></div><b>${peso(p.price*p.qty)}</b></div>`).join('')+c.labor.map((l,i)=>`<div><div><b>${esc(l.desc)}</b><div class="mu">${esc(l.mech)} · shop cut ${l.pct}% (${peso(l.amt*l.pct/100)})</div></div><div class="r"><b>${peso(l.amt)}</b><br><button class="x" data-l="${i}">remove</button></div></div>`).join('')+'</div>':'<p class="mu">Nothing yet. Scan a part, or sell labor only (no parts needed).</p><button type="button" class="g" id="gol">Add labor only</button>';
  {const g=$('gol');if(g)g.onclick=()=>{$('clabor').scrollIntoView({behavior:'smooth',block:'start'});$('ld').focus({preventScroll:true})}}
