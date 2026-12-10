@@ -7,6 +7,10 @@ const TERMS_VERSION='2026-11-05'; // change this date whenever the Terms or Priv
 const IDLE_MIN=15; // sign out automatically after this many idle minutes
 // sessionStorage: the login is forgotten when the tab or browser is closed
 try{Object.keys(localStorage).filter(k=>k.startsWith('sb-')).forEach(k=>localStorage.removeItem(k))}catch(e){}
+// read the link BEFORE the Supabase client starts, because it clears the address afterwards
+const HASH0=location.hash||'',RECOVERY=/type=recovery/.test(HASH0);
+const LINK_ERR=/error_code=|error=access_denied/.test(HASH0)?(/otp_expired/.test(HASH0)?'That link has expired or was already used. Please request a new one.':'That link is not valid. Please request a new one.'):'';
+let recovering=RECOVERY;
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{storage:window.sessionStorage,persistSession:true,autoRefreshToken:true}});
 let db={items:[],sales:[],cut:20,seq:0},role=null,idleT;
 const chk=r=>{if(r.error)toast('Save failed: '+r.error.message)};
@@ -28,14 +32,16 @@ async function load(uid){
 // staff see only the Sell tab (the database enforces this too)
 function applyRole(){document.body.classList.toggle('solo',role!=='owner');document.querySelectorAll('nav button').forEach(b=>b.hidden=b.dataset.t!=='pos'&&role!=='owner')}
 function showTab(t){document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));['pos','inv','rep','usr'].forEach(i=>$(i).hidden=i!==t);render()}
-function resetUI(){db.items=[];db.sales=[];role=null;cart={parts:[],labor:[]};['le','lpw','q','ld','la','lm','lp','cash','ue','up','fc','fn','fcost','fprice','fs','iq','pwc','pwn','pwn2','lpw2','sn','dlc','tagree','lfn','lmn','lln','lsx','sfn','smn','sln','ssx'].forEach(i=>$(i).value='');$('fprev').innerHTML='';$('tagree').checked=false;try{sessionStorage.removeItem('moto-cache');sessionStorage.removeItem('moto-low')}catch(e){}lowSeen={};$('lsm').hidden=true;lowOnly=false}
-function showLogin(msg){stopIdle();closeDoc(false);$('vm').hidden=true;clearInterval(vmT);stopBeat();$('bm').hidden=true;$('tm').hidden=true;$('setup').hidden=true;setMode(false);closePw();closeDel();resetUI();$('lload').hidden=true;$('pwb').hidden=true;$('lerr').textContent=msg||'';$('login').hidden=false;$('lout').hidden=true;$('mb').hidden=true;closeMenu();applyRole();showTab('pos')}
+function resetUI(){db.items=[];db.sales=[];role=null;cart={parts:[],labor:[]};['le','lpw','q','ld','la','lm','lp','cash','ue','up','fc','fn','fcost','fprice','fs','iq','pwc','pwn','pwn2','lpw2','sn','dlc','tagree','lfn','lmn','lln','lsx','sfn','smn','sln','ssx','fpe','rp1','rp2'].forEach(i=>$(i).value='');$('fprev').innerHTML='';$('tagree').checked=false;try{sessionStorage.removeItem('moto-cache');sessionStorage.removeItem('moto-low')}catch(e){}lowSeen={};$('lsm').hidden=true;lowOnly=false}
+function showLogin(msg){stopIdle();closeDoc(false);$('fp').hidden=true;$('rs').hidden=true;$('vm').hidden=true;clearInterval(vmT);stopBeat();$('bm').hidden=true;$('tm').hidden=true;$('setup').hidden=true;setMode(false);closePw();closeDel();resetUI();$('lload').hidden=true;$('pwb').hidden=true;$('lerr').textContent=msg||'';$('login').hidden=false;$('lout').hidden=true;$('mb').hidden=true;closeMenu();applyRole();showTab('pos')}
 let curUid;
 function enter(){$('login').hidden=true;$('lout').hidden=false;$('pwb').hidden=false;$('mb').hidden=false;applyRole();startIdle();startBeat();showTab('pos')}
 async function boot(){
  if(SUPABASE_URL.startsWith('YOUR')){$('lload').hidden=true;$('lerr').textContent='Add your Supabase URL and anon key at the top of app.js.';return}
  const{data:{session}}=await sb.auth.getSession();
- if(!session){showLogin();return}
+ // came from a password-reset email: choose a new password first
+ if(recovering){if(session){showReset();return}recovering=false;clearHash();showLogin('That reset link is no longer valid. Please request a new one.');return}
+ if(!session){if(LINK_ERR)clearHash();showLogin(LINK_ERR);return}
  curUid=session.user.id;
  // everyone must have accepted the CURRENT Terms and Privacy Policy before using the app
  if((session.user.user_metadata||{}).accepted_terms!==TERMS_VERSION){showTerms();return}
@@ -51,7 +57,7 @@ async function boot(){
  if(c){applyRole();role==='owner'?render():showTab('pos')}else enter();checkLow()}
 addEventListener('pagehide',()=>{if(role)try{sessionStorage.setItem('moto-cache',JSON.stringify({uid:curUid,role,shop:db.shop,shopName:db.shopName,items:db.items,cut:db.cut,seq:db.seq}))}catch(e){}});
 let signup=false;
-function setMode(on){signup=on;$('lnames').hidden=!on;$('lh').textContent=on?'Create your free shop account':'Sign in to Motoshop POS';$('lpw2w').hidden=!on;$('lgo').textContent=on?'Create account':'Sign in';$('lmode').textContent=on?'Already have an account? Sign in':'New shop? Create a free account';$('lerr').textContent='';$('lpw').autocomplete=on?'new-password':'current-password';}
+function setMode(on){signup=on;$('lnames').hidden=!on;$('lforgot').hidden=on;$('lh').textContent=on?'Create your free shop account':'Sign in to Motoshop POS';$('lpw2w').hidden=!on;$('lgo').textContent=on?'Create account':'Sign in';$('lmode').textContent=on?'Already have an account? Sign in':'New shop? Create a free account';$('lerr').textContent='';$('lpw').autocomplete=on?'new-password':'current-password';}
 $('lmode').onclick=()=>setMode(!signup);
 /* ---------- Terms pop-up: must be read and accepted BEFORE an account is created or used ---------- */
 let tmDocs={1:false,2:false},tmCur=1,tmYes=null,tmNo=null;
@@ -235,6 +241,25 @@ $('dback').onclick=()=>closeDoc(false);
 addEventListener('popstate',()=>closeDoc(true)); // the phone's own Back button also closes the viewer
 addEventListener('keydown',e=>{if(e.key==='Escape')closeDoc(false)});
 addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[data-doc]');if(a){e.preventDefault();openDoc(a.getAttribute('href'),a.textContent.trim())}});
+/* ---------- forgot password ---------- */
+function clearHash(){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}}
+$('lforgot').onclick=()=>{$('fpe').value=$('le').value.trim();$('fpr').textContent='';$('fp1').hidden=false;$('fp2').hidden=true;$('fp').hidden=false;$('fpe').focus()};
+$('fpx').onclick=()=>{$('fp').hidden=true};$('fpd').onclick=()=>{$('fp').hidden=true;$('lpw').focus()};
+$('fps').onclick=async()=>{const e=$('fpe').value.trim();
+ if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)){$('fpr').textContent='Enter a valid email address.';return}
+ $('fps').disabled=true;$('fpr').textContent='Sending…';
+ const r=await sb.auth.resetPasswordForEmail(e,{redirectTo:location.origin+location.pathname});$('fps').disabled=false;
+ if(r.error){$('fpr').textContent=/rate limit|too many|seconds/i.test(r.error.message)?'Too many requests. Please wait a few minutes, then try again.':r.error.message;return}
+ // the same message whether or not the email has an account, so nobody can use this to find out who is registered
+ $('fpr').textContent='';$('fpm').textContent=e;$('fp1').hidden=true;$('fp2').hidden=false};
+function showReset(){stopIdle();$('lload').hidden=true;$('rp1').value=$('rp2').value='';$('rpe').textContent='';$('login').hidden=false;$('rs').hidden=false;$('rp1').focus()}
+$('rpg').onclick=async()=>{const a=$('rp1').value,b=$('rp2').value;
+ if(a.length<8){$('rpe').textContent='The password must be at least 8 characters.';return}
+ if(a!==b){$('rpe').textContent='The passwords do not match.';return}
+ $('rpg').disabled=true;const r=await sb.auth.updateUser({password:a});$('rpg').disabled=false;
+ if(r.error){$('rpe').textContent=r.error.message;return}
+ clearHash();recovering=false;$('rs').hidden=true;await signOut('Password changed. Please sign in with your new password.')};
+$('rpc').onclick=async()=>{clearHash();recovering=false;$('rs').hidden=true;await signOut()};
 const idleEv=['click','keydown','touchstart'];
 function idleReset(){clearTimeout(idleT);idleT=setTimeout(()=>signOut('Signed out after '+IDLE_MIN+' minutes of inactivity.'),IDLE_MIN*60000)}
 function startIdle(){stopIdle();idleEv.forEach(e=>addEventListener(e,idleReset,{passive:true}));idleReset()}
