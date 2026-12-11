@@ -33,7 +33,7 @@ async function load(uid){
 function applyRole(){document.body.classList.toggle('solo',role!=='owner');document.querySelectorAll('nav button').forEach(b=>b.hidden=b.dataset.t!=='pos'&&role!=='owner')}
 function showTab(t){document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));['pos','inv','rep','usr'].forEach(i=>$(i).hidden=i!==t);render()}
 function resetUI(){db.items=[];db.sales=[];role=null;cart={parts:[],labor:[]};['le','lpw','q','ld','la','lm','lp','cash','ue','up','fc','fn','fcost','fprice','fs','iq','pwc','pwn','pwn2','lpw2','sn','dlc','tagree','lfn','lmn','lln','lsx','sfn','smn','sln','ssx','fpe','rp1','rp2'].forEach(i=>$(i).value='');$('fprev').innerHTML='';$('tagree').checked=false;try{sessionStorage.removeItem('moto-cache');sessionStorage.removeItem('moto-low')}catch(e){}lowSeen={};$('lsm').hidden=true;lowOnly=false}
-function showLogin(msg){stopIdle();closeDoc(false);$('fp').hidden=true;$('rs').hidden=true;$('vm').hidden=true;clearInterval(vmT);stopBeat();$('bm').hidden=true;$('tm').hidden=true;$('setup').hidden=true;setMode(false);closePw();closeDel();resetUI();$('lload').hidden=true;$('pwb').hidden=true;$('lerr').textContent=msg||'';$('login').hidden=false;$('lout').hidden=true;$('mb').hidden=true;closeMenu();applyRole();showTab('pos')}
+function showLogin(msg){stopIdle();clearInterval(bmT);closeDoc(false);$('fp').hidden=true;$('rs').hidden=true;$('vm').hidden=true;clearInterval(vmT);stopBeat();$('bm').hidden=true;$('tm').hidden=true;$('setup').hidden=true;setMode(false);closePw();closeDel();resetUI();$('lload').hidden=true;$('pwb').hidden=true;$('lerr').textContent=msg||'';$('login').hidden=false;$('lout').hidden=true;$('mb').hidden=true;closeMenu();applyRole();showTab('pos')}
 let curUid;
 function enter(){$('login').hidden=true;$('lout').hidden=false;$('pwb').hidden=false;$('mb').hidden=false;applyRole();startIdle();startBeat();showTab('pos')}
 async function boot(){
@@ -47,7 +47,7 @@ async function boot(){
  if((session.user.user_metadata||{}).accepted_terms!==TERMS_VERSION){showTerms();return}
  const cl=await sb.rpc('claim_session',{p_takeover:false});
  if(cl.error){showLogin('Could not verify your session: '+cl.error.message);return}
- if(cl.data&&cl.data.status==='busy'){showBusy(cl.data.last_seen);return}
+ if(cl.data&&cl.data.status==='busy'){showBusy(cl.data.last_seen,session.user.email);return}
  // show the last known data at once, then refresh it in the background
  let c=null;try{c=JSON.parse(sessionStorage.getItem('moto-cache'))}catch(e){}
  if(c&&c.uid===curUid){role=c.role;db.shop=c.shop;db.shopName=c.shopName;db.items=c.items;db.cut=c.cut;db.seq=c.seq;enter()}else c=null;
@@ -191,11 +191,33 @@ if(document.addEventListener)document.addEventListener('visibilitychange',async(
 /* ---------- one active sign-in per account ---------- */
 let beatT;
 const ago=ts=>{const m=Math.max(0,Math.round((Date.now()-new Date(ts))/60000));return m<1?'a few seconds ago':m<60?m+(m===1?' minute':' minutes')+' ago':Math.round(m/60)+' hours ago'};
-function showBusy(ts){stopIdle();$('lload').hidden=true;$('bmt').textContent='This account is already signed in on another device (last active '+ago(ts)+').';$('bm').hidden=false;$('bmy').focus()}
-$('bmy').onclick=async()=>{$('bmy').disabled=true;const r=await sb.rpc('claim_session',{p_takeover:true});$('bmy').disabled=false;
- if(r.error){$('bmt').textContent='Could not sign out the other device: '+r.error.message;return}
- $('bm').hidden=true;$('login').hidden=false;$('lload').hidden=false;$('lload').textContent='Loading…';boot()};
-$('bmn').onclick=()=>{$('bm').hidden=true;signOut()};
+let busyEmail='',bmT;
+function showBusy(ts,email){busyEmail=email||'';stopIdle();$('lload').hidden=true;
+ $('bmt').textContent='This account is already signed in on another device (last active '+ago(ts)+').';
+ $('bm1').hidden=false;$('bm2').hidden=true;$('bme').textContent='';$('bm').hidden=false;$('bmy').focus()}
+function bmTimer(sec){clearInterval(bmT);const b=$('bmr');let n=sec;b.disabled=true;b.textContent='Resend in '+n+'s';
+ bmT=setInterval(()=>{n--;if(n<=0){clearInterval(bmT);b.disabled=false;b.textContent='Resend code'}else b.textContent='Resend in '+n+'s'},1000)}
+// step 1: email a one-time code to the account's own address
+async function sendCode(){$('bme').className='mu';$('bme').textContent='Sending the code…';
+ const r=await sb.auth.signInWithOtp({email:busyEmail,options:{shouldCreateUser:false}});
+ if(r.error){$('bme').className='bad';$('bme').textContent=/rate limit|too many|seconds|after/i.test(r.error.message)?'Please wait a minute before asking for another code.':r.error.message;return false}
+ $('bme').textContent='';return true}
+$('bmy').onclick=async()=>{$('bmy').disabled=true;const ok=await sendCode();$('bmy').disabled=false;
+ if(!ok){$('bmt').textContent='We could not send the code. '+$('bme').textContent;return}
+ $('bm1').hidden=true;$('bm2').hidden=false;$('bmm').textContent=busyEmail;$('bmc').value='';bmTimer(60);$('bmc').focus()};
+$('bmr').onclick=async()=>{$('bmr').disabled=true;const ok=await sendCode();if(ok){$('bme').className='ok';$('bme').textContent='A new code was sent.'}bmTimer(60)};
+// step 2: check the code, then (and only then) sign the other device out. The database checks again that the session came from an emailed code.
+$('bmv').onclick=async()=>{const code=$('bmc').value.replace(/\s+/g,'');
+ if(!/^\d{6,10}$/.test(code)){$('bme').className='bad';$('bme').textContent='Enter the code from the email (numbers only).';return}
+ $('bmv').disabled=true;$('bme').className='mu';$('bme').textContent='Checking…';
+ const v=await sb.auth.verifyOtp({email:busyEmail,token:code,type:'email'});
+ if(v.error){$('bmv').disabled=false;$('bme').className='bad';$('bme').textContent='That code is wrong or has expired. Check the email, or ask for a new code.';return}
+ const r=await sb.rpc('claim_session',{p_takeover:true});$('bmv').disabled=false;
+ if(r.error){$('bme').className='bad';$('bme').textContent=/EMAIL_CODE_REQUIRED/.test(r.error.message)?'The code could not be confirmed. Please ask for a new code.':'Could not sign out the other device: '+r.error.message;return}
+ try{await sb.auth.signOut({scope:'others'})}catch(e){} // also ends the password sign-in used a moment ago
+ clearInterval(bmT);$('bm').hidden=true;$('login').hidden=false;$('lload').hidden=false;$('lload').textContent='Loading…';boot()};
+$('bmn').onclick=()=>{clearInterval(bmT);$('bm').hidden=true;signOut()};
+$('bmn2').onclick=()=>$('bmn').onclick();
 // every 30 seconds, and whenever the app returns to the screen, check we still hold the account
 async function checkSession(){if(!role||!$('login').hidden)return;const r=await sb.rpc('touch_session');
  if(!r.error&&r.data===false)signOut('You were signed out because this account was opened on another device.')}
