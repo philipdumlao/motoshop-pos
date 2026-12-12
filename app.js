@@ -32,7 +32,7 @@ async function load(uid){
 // staff see only the Sell tab (the database enforces this too)
 function applyRole(){document.body.classList.toggle('solo',role!=='owner');document.querySelectorAll('nav button').forEach(b=>b.hidden=b.dataset.t!=='pos'&&role!=='owner')}
 function showTab(t){document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));['pos','inv','rep','usr'].forEach(i=>$(i).hidden=i!==t);render()}
-function resetUI(){db.items=[];db.sales=[];role=null;cart={parts:[],labor:[]};['le','lpw','q','ld','la','lm','lp','cash','ue','up','fc','fn','fcost','fprice','fs','iq','pwc','pwn','pwn2','lpw2','sn','dlc','tagree','lfn','lmn','lln','lsx','sfn','smn','sln','ssx','fpe','rp1','rp2'].forEach(i=>$(i).value='');$('fprev').innerHTML='';$('tagree').checked=false;try{sessionStorage.removeItem('moto-cache');sessionStorage.removeItem('moto-low')}catch(e){}lowSeen={};$('lsm').hidden=true;lowOnly=false}
+function resetUI(){db.items=[];db.sales=[];role=null;cart={parts:[],labor:[]};['le','lpw','q','ld','la','lm','lp','cash','ue','up','fc','fn','fcost','fprice','fs','iq','pwc','pwn','pwn2','lpw2','sn','dlc','tagree','lfn','lmn','lln','lsx','sfn','smn','sln','ssx','fpe','rp1','rp2'].forEach(i=>$(i).value='');$('fprev').innerHTML='';$('tagree').checked=false;try{sessionStorage.removeItem('moto-cache');sessionStorage.removeItem('moto-otp');sessionStorage.removeItem('moto-low')}catch(e){}lowSeen={};$('lsm').hidden=true;lowOnly=false}
 function showLogin(msg){stopIdle();clearInterval(bmT);closeDoc(false);$('fp').hidden=true;$('rs').hidden=true;$('vm').hidden=true;clearInterval(vmT);stopBeat();$('bm').hidden=true;$('tm').hidden=true;$('setup').hidden=true;setMode(false);closePw();closeDel();resetUI();$('lload').hidden=true;$('pwb').hidden=true;$('lerr').textContent=msg||'';$('login').hidden=false;$('lout').hidden=true;$('mb').hidden=true;closeMenu();applyRole();showTab('pos')}
 let curUid;
 function enter(){$('login').hidden=true;$('lout').hidden=false;$('pwb').hidden=false;$('mb').hidden=false;applyRole();startIdle();startBeat();showTab('pos')}
@@ -192,20 +192,37 @@ if(document.addEventListener)document.addEventListener('visibilitychange',async(
 let beatT;
 const ago=ts=>{const m=Math.max(0,Math.round((Date.now()-new Date(ts))/60000));return m<1?'a few seconds ago':m<60?m+(m===1?' minute':' minutes')+' ago':Math.round(m/60)+' hours ago'};
 let busyEmail='',bmT;
+// remember that a code was already emailed, so the code box survives a page reload (common when switching to the email app)
+function otpSent(){try{const o=JSON.parse(sessionStorage.getItem('moto-otp')||'null');return o&&o.email===busyEmail&&Date.now()-o.t<900000?o:null}catch(e){return null}}
+function bmTimer(sec){clearInterval(bmT);const b=$('bmr');let n=sec;
+ if(n<=0){b.disabled=false;b.textContent='Resend code';return}
+ b.disabled=true;b.textContent='Resend in '+n+'s';
+ bmT=setInterval(()=>{n--;if(n<=0){clearInterval(bmT);b.disabled=false;b.textContent='Resend code'}else b.textContent='Resend in '+n+'s'},1000)}
+function openCodeStep(note,cool){$('bm1').hidden=true;$('bm2').hidden=false;$('bmm').textContent=busyEmail;$('bmc').value='';
+ $('bme').className='mu';$('bme').textContent=note||'';bmTimer(cool);$('bmc').focus()}
 function showBusy(ts,email){busyEmail=email||'';stopIdle();$('lload').hidden=true;
  $('bmt').textContent='This account is already signed in on another device (last active '+ago(ts)+').';
- $('bm1').hidden=false;$('bm2').hidden=true;$('bme').textContent='';$('bm').hidden=false;$('bmy').focus()}
-function bmTimer(sec){clearInterval(bmT);const b=$('bmr');let n=sec;b.disabled=true;b.textContent='Resend in '+n+'s';
- bmT=setInterval(()=>{n--;if(n<=0){clearInterval(bmT);b.disabled=false;b.textContent='Resend code'}else b.textContent='Resend in '+n+'s'},1000)}
-// step 1: email a one-time code to the account's own address
+ $('bm').hidden=false;$('bme').textContent='';
+ const o=otpSent();
+ if(o)openCodeStep('We already emailed a code to '+busyEmail+'. Enter it below.',Math.max(0,60-Math.round((Date.now()-o.t)/1000)));
+ else{$('bm1').hidden=false;$('bm2').hidden=true;$('bmy').focus()}}
+// email a one-time code to the account's own address: returns 'sent', 'cooldown' (one was just sent) or false
 async function sendCode(){$('bme').className='mu';$('bme').textContent='Sending the code…';
  const r=await sb.auth.signInWithOtp({email:busyEmail,options:{shouldCreateUser:false}});
- if(r.error){$('bme').className='bad';$('bme').textContent=/rate limit|too many|seconds|after/i.test(r.error.message)?'Please wait a minute before asking for another code.':r.error.message;return false}
- $('bme').textContent='';return true}
-$('bmy').onclick=async()=>{$('bmy').disabled=true;const ok=await sendCode();$('bmy').disabled=false;
- if(!ok){$('bmt').textContent='We could not send the code. '+$('bme').textContent;return}
- $('bm1').hidden=true;$('bm2').hidden=false;$('bmm').textContent=busyEmail;$('bmc').value='';bmTimer(60);$('bmc').focus()};
-$('bmr').onclick=async()=>{$('bmr').disabled=true;const ok=await sendCode();if(ok){$('bme').className='ok';$('bme').textContent='A new code was sent.'}bmTimer(60)};
+ if(r.error){
+  if(/after \d+ seconds?/i.test(r.error.message))return 'cooldown'; // a code was requested a moment ago and is on its way
+  $('bme').className='bad';$('bme').textContent=/rate limit|too many/i.test(r.error.message)?'The email limit was reached. Please wait a while, then try again.':r.error.message;return false}
+ try{sessionStorage.setItem('moto-otp',JSON.stringify({email:busyEmail,t:Date.now()}))}catch(e){}
+ return 'sent'}
+$('bmy').onclick=async()=>{$('bmy').disabled=true;const res=await sendCode();$('bmy').disabled=false;
+ if(!res){$('bmt').textContent='We could not send the code. '+$('bme').textContent;return}
+ openCodeStep(res==='cooldown'?'A code was sent a moment ago. Enter it below. You can ask for a new one in a minute.':'We sent the code. It can take a minute to arrive.',60)};
+$('bmh2').onclick=()=>openCodeStep('Enter the code from the email.',0);
+$('bmr').onclick=async()=>{$('bmr').disabled=true;const res=await sendCode();
+ $('bme').className=res===false?'bad':'ok';
+ if(res==='sent')$('bme').textContent='A new code was sent.';
+ else if(res==='cooldown')$('bme').textContent='A code was sent a moment ago. Please wait a little before asking again.';
+ bmTimer(60)};
 // step 2: check the code, then (and only then) sign the other device out. The database checks again that the session came from an emailed code.
 $('bmv').onclick=async()=>{const code=$('bmc').value.replace(/\s+/g,'');
  if(!/^\d{6,10}$/.test(code)){$('bme').className='bad';$('bme').textContent='Enter the code from the email (numbers only).';return}
@@ -215,6 +232,7 @@ $('bmv').onclick=async()=>{const code=$('bmc').value.replace(/\s+/g,'');
  const r=await sb.rpc('claim_session',{p_takeover:true});$('bmv').disabled=false;
  if(r.error){$('bme').className='bad';$('bme').textContent=/EMAIL_CODE_REQUIRED/.test(r.error.message)?'The code could not be confirmed. Please ask for a new code.':'Could not sign out the other device: '+r.error.message;return}
  try{await sb.auth.signOut({scope:'others'})}catch(e){} // also ends the password sign-in used a moment ago
+ try{sessionStorage.removeItem('moto-otp')}catch(e){}
  clearInterval(bmT);$('bm').hidden=true;$('login').hidden=false;$('lload').hidden=false;$('lload').textContent='Loading…';boot()};
 $('bmn').onclick=()=>{clearInterval(bmT);$('bm').hidden=true;signOut()};
 $('bmn2').onclick=()=>$('bmn').onclick();
