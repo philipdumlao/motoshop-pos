@@ -32,7 +32,7 @@ async function load(uid){
 // staff see only the Sell tab (the database enforces this too)
 function applyRole(){document.body.classList.toggle('solo',role!=='owner');document.querySelectorAll('nav button').forEach(b=>b.hidden=b.dataset.t!=='pos'&&role!=='owner')}
 function showTab(t){document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));['pos','inv','rep','usr'].forEach(i=>$(i).hidden=i!==t);render()}
-function resetUI(){db.items=[];db.sales=[];role=null;cart={parts:[],labor:[]};['le','lpw','q','ld','la','lm','lp','cash','ue','up','fc','fn','fcost','fprice','fs','iq','pwc','pwn','pwn2','lpw2','sn','dlc','tagree','lfn','lmn','lln','lsx','sfn','smn','sln','ssx','fpe','rp1','rp2'].forEach(i=>$(i).value='');$('fprev').innerHTML='';$('tagree').checked=false;try{sessionStorage.removeItem('moto-cache');sessionStorage.removeItem('moto-otp');sessionStorage.removeItem('moto-low')}catch(e){}lowSeen={};$('lsm').hidden=true;lowOnly=false}
+function resetUI(){db.items=[];db.sales=[];role=null;cart={parts:[],labor:[]};['le','lpw','q','ld','la','lm','lp','cash','ue','up','fc','fn','fcost','fprice','fs','iq','pwc','pwn','pwn2','lpw2','sn','dlc','tagree','lfn','lmn','lln','lsx','sfn','smn','sln','ssx','fpe','rp1','rp2','fpc','fpn','fpn2'].forEach(i=>$(i).value='');$('fprev').innerHTML='';$('tagree').checked=false;try{sessionStorage.removeItem('moto-cache');sessionStorage.removeItem('moto-otp');sessionStorage.removeItem('moto-low')}catch(e){}lowSeen={};$('lsm').hidden=true;lowOnly=false}
 function showLogin(msg){stopIdle();clearInterval(bmT);closeDoc(false);$('fp').hidden=true;$('rs').hidden=true;$('vm').hidden=true;clearInterval(vmT);stopBeat();$('bm').hidden=true;$('tm').hidden=true;$('setup').hidden=true;setMode(false);closePw();closeDel();resetUI();$('lload').hidden=true;$('pwb').hidden=true;$('lerr').textContent=msg||'';$('login').hidden=false;$('lout').hidden=true;$('mb').hidden=true;closeMenu();applyRole();showTab('pos')}
 let curUid;
 function enter(){$('login').hidden=true;$('lout').hidden=false;$('pwb').hidden=false;$('mb').hidden=false;applyRole();startIdle();startBeat();showTab('pos')}
@@ -284,6 +284,20 @@ addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[data-
 /* ---------- forgot password ---------- */
 function clearHash(){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}}
 $('lforgot').onclick=()=>{$('fpe').value=$('le').value.trim();$('fpr').textContent='';$('fp1').hidden=false;$('fp2').hidden=true;$('fp').hidden=false;$('fpe').focus()};
+let fpEmail='';
+function fpStep2(e){fpEmail=e;$('fpr').textContent='';$('fpm').textContent=e;$('fpc').value=$('fpn').value=$('fpn2').value='';$('fpe2').textContent='';$('fp1').hidden=true;$('fp2').hidden=false;$('fpc').focus()}
+$('fpal').onclick=()=>{const e=$('fpe').value.trim();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)){$('fpr').textContent='Enter your email address first.';return}fpStep2(e)};
+// the email can carry a code instead of (or as well as) a link: enter it here together with the new password
+$('fpv').onclick=async()=>{const code=$('fpc').value.replace(/\s+/g,''),a=$('fpn').value,b=$('fpn2').value,m=$('fpe2');m.className='bad';
+ if(!/^\d{6,10}$/.test(code)){m.textContent='Enter the code from the email (numbers only).';return}
+ if(a.length<8){m.textContent='The password must be at least 8 characters.';return}
+ if(a!==b){m.textContent='The passwords do not match.';return}
+ $('fpv').disabled=true;m.className='mu';m.textContent='Checking the code…';
+ const v=await sb.auth.verifyOtp({email:fpEmail,token:code,type:'recovery'});
+ if(v.error){$('fpv').disabled=false;m.className='bad';m.textContent='That code is wrong or has expired. Check the email, or request a new one.';return}
+ const u=await sb.auth.updateUser({password:a});$('fpv').disabled=false;
+ if(u.error){m.className='bad';m.textContent=u.error.message;return}
+ $('fp').hidden=true;await signOut('Password changed. Please sign in with your new password.')};
 $('fpx').onclick=()=>{$('fp').hidden=true};$('fpd').onclick=()=>{$('fp').hidden=true;$('lpw').focus()};
 $('fps').onclick=async()=>{const e=$('fpe').value.trim();
  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)){$('fpr').textContent='Enter a valid email address.';return}
@@ -291,7 +305,7 @@ $('fps').onclick=async()=>{const e=$('fpe').value.trim();
  const r=await sb.auth.resetPasswordForEmail(e,{redirectTo:location.origin+location.pathname});$('fps').disabled=false;
  if(r.error){$('fpr').textContent=/rate limit|too many|seconds/i.test(r.error.message)?'Too many requests. Please wait a few minutes, then try again.':r.error.message;return}
  // the same message whether or not the email has an account, so nobody can use this to find out who is registered
- $('fpr').textContent='';$('fpm').textContent=e;$('fp1').hidden=true;$('fp2').hidden=false};
+ fpStep2(e)};
 function showReset(){stopIdle();$('lload').hidden=true;$('rp1').value=$('rp2').value='';$('rpe').textContent='';$('login').hidden=false;$('rs').hidden=false;$('rp1').focus()}
 $('rpg').onclick=async()=>{const a=$('rp1').value,b=$('rp2').value;
  if(a.length<8){$('rpe').textContent='The password must be at least 8 characters.';return}
